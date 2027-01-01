@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deposit Beta Explorer</title>
+<meta name="description" content="Interactive deposit betas for four U.S. regional banks, and what they mean for net interest income and economic value under different rate outlooks.">
+<script>
+  // Follow the theme saved by the site this page is served from (no saved choice = follow the system).
+  try { const t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* Plan: a portfolio tool. Slate neutrals, one blue accent; up = blue, down = orange throughout.
+   Layout: header, two tabs; the tool tab is controls on the left, results on the right. */
+:root {
+  --bg: #f4f6f8; --surface: #ffffff; --ink: #15191e; --ink-2: #4a525c; --muted: #7d858f; --line: #e1e5ea;
+  --accent: #1c5cab; --accent-wash: #e8f0fa;
+  --up: #2a78d6; --down: #eb6834; --neutral: #898781;
+  --pos: #2a78d6; --neg: #e34948;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1114; --surface: #171b1f; --ink: #eef1f4; --ink-2: #c1c8d0; --muted: #8b939c; --line: #2a3036;
+    --accent: #6da7ec; --accent-wash: #1a2736; --up: #3987e5; --down: #d95926; --pos: #3987e5; --neg: #e66767;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1114; --surface: #171b1f; --ink: #eef1f4; --ink-2: #c1c8d0; --muted: #8b939c; --line: #2a3036;
+  --accent: #6da7ec; --accent-wash: #1a2736; --up: #3987e5; --down: #d95926; --pos: #3987e5; --neg: #e66767;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.55 var(--font-body); }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 48px; display: grid; gap: 20px; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 600; margin: 0; line-height: 1.2; text-wrap: balance; }
+h1 { font-size: 30px; } h3 { font-size: 16px; }
+p { margin: 0; max-width: 72ch; }
+.sub { color: var(--ink-2); }
+a { color: var(--accent); }
+.small { font-size: 13px; color: var(--ink-2); }
+
+.tabbar { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.tabbar button { font: 500 15px var(--font-body); color: var(--ink-2); background: none; border: 0; padding: 10px 14px; border-bottom: 2px solid transparent; cursor: pointer; }
+.tabbar button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel { display: none; gap: 18px; } .panel.on { display: grid; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: grid; gap: 12px; min-width: 0; align-content: start; }
+.grid2 { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 16px; }
+.findings { border-left: 3px solid var(--accent); background: var(--accent-wash); }
+.findings ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+
+.legend { display: flex; gap: 16px; font-size: 13px; color: var(--ink-2); flex-wrap: wrap; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.sw { width: 10px; height: 10px; border-radius: 3px; background: var(--c); display: inline-block; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--muted); font: 11.5px var(--font-body); }
+.chart .val { fill: var(--ink-2); font-size: 12px; }
+.chart .lbl { fill: var(--ink-2); font-size: 12.5px; }
+
+/* Tool layout */
+.tool { display: grid; grid-template-columns: 300px minmax(0,1fr); gap: 16px; align-items: start; }
+.controls { display: grid; gap: 18px; }
+.group { display: grid; gap: 8px; }
+.group > .gl { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg button { font: 500 13px var(--font-body); background: var(--surface); color: var(--ink-2); border: 1px solid var(--line); border-radius: 7px; padding: 6px 11px; cursor: pointer; }
+.seg button:hover { border-color: var(--accent); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+.slider { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; font-size: 13.5px; color: var(--ink-2); }
+.slider output { font-family: var(--font-mono); font-size: 13px; color: var(--ink); text-align: right; }
+.slider input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+.results { display: grid; gap: 16px; min-width: 0; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 2px; }
+.tile .l { font-size: 12.5px; color: var(--muted); }
+.tile .v { font-size: 24px; font-weight: 600; }
+.tile .d { font-size: 12.5px; color: var(--ink-2); }
+
+.tablewrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+th { font-size: 12.5px; color: var(--ink-2); font-weight: 600; white-space: nowrap; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: 0; }
+
+@media (max-width: 860px) { .tool, .grid2 { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { .tiles { grid-template-columns: 1fr; } h1 { font-size: 25px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header style="display:grid;gap:6px">
+  <h1>Deposit Beta Explorer</h1>
+  <p class="sub">Up- and down-cycle deposit betas for First Horizon, Huntington, KeyBank and M&amp;T, estimated from FDIC Call Report data, and what they mean for earnings and value under different rate outlooks.</p>
+  <p class="small">Work in progress: the models have not been independently validated. Data through <span id="asOf"></span>. <a href="/projects/deposit-beta/">About the project</a> · <a href="https://github.com/Panda5130/Deposit-Beta">Code</a></p>
+</header>
+
+<nav class="tabbar" role="tablist">
+  <button role="tab" id="tab-tool" data-tab="tool">Rate outlook tool</button>
+  <button role="tab" id="tab-betas" data-tab="betas">Up vs down cycle betas</button>
+</nav>
+
+<!-- ================= TOOL ================= -->
+<section class="panel" id="tool" role="tabpanel" aria-labelledby="tab-tool">
+  <div class="tool">
+    <div class="card controls">
+      <div class="group"><span class="gl">Start from a bank's model</span>
+        <div class="seg" id="bankBtns"></div></div>
+
+      <div class="group"><span class="gl">Rate outlook</span>
+        <div class="seg" id="outlookBtns">
+          <button data-v="flat">Flat</button><button data-v="down">Down</button><button data-v="up">Up</button>
+        </div>
+        <label class="slider" id="sizeWrap">Size of move<output id="sizeOut"></output><input type="range" id="size" min="25" max="300" step="25" value="100"></label>
+        <label class="slider" id="paceWrap">Reached over<output id="paceOut"></output><input type="range" id="pace" min="1" max="8" step="1" value="4"></label>
+      </div>
+
+      <div class="group"><span class="gl">Deposit parameters</span>
+        <label class="slider">Up beta<output id="betaUpOut"></output><input type="range" id="betaUp" min="0.10" max="0.90" step="0.01"></label>
+        <label class="slider">Down beta<output id="betaDnOut"></output><input type="range" id="betaDn" min="0.10" max="0.90" step="0.01"></label>
+        <label class="slider">Speed of repricing (per quarter)<output id="speedOut"></output><input type="range" id="speed" min="0.10" max="1.00" step="0.01"></label>
+        <label class="slider">Deposit cost at the start<output id="costOut"></output><input type="range" id="cost" min="0.50" max="3.50" step="0.01" ></label>
+        <label class="slider">Where cost settles if rates hold<output id="restOut"></output><input type="range" id="rest" min="0.50" max="3.50" step="0.01" ></label>
+        <label class="slider">Average deposit life<output id="lifeOut"></output><input type="range" id="life" min="1" max="10" step="0.5" value="5"></label>
+      </div>
+      <p class="small">$50bn of deposits funding assets that reprice with fed funds. The start is <span id="ffNote"></span>. Deposit cost follows a simplified curve fitted to each bank's model, so small differences from the model's own projections are expected.</p>
+    </div>
+
+    <div class="results">
+      <div class="tiles" id="tiles"></div>
+      <div class="grid2">
+        <div class="card"><h3>Fed funds</h3><div class="chart" id="ffChart"></div></div>
+        <div class="card"><h3>Deposit cost</h3><div class="chart" id="costChart"></div></div>
+      </div>
+      <div class="card">
+        <h3>What moves the answer</h3>
+        <p class="small" id="tornadoNote"></p>
+        <div class="legend"><span><i class="sw" style="--c:var(--down)"></i>Parameter lower</span><span><i class="sw" style="--c:var(--up)"></i>Parameter higher</span></div>
+        <div class="grid2">
+          <div><p class="small" style="margin-bottom:4px"><strong>12-month NII change ($mm)</strong></p><div class="chart" id="niiTornado"></div></div>
+          <div><p class="small" style="margin-bottom:4px"><strong>EVE change ($mm)</strong></p><div class="chart" id="eveTornado"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= BETAS ================= -->
+<section class="panel" id="betas" role="tabpanel" aria-labelledby="tab-betas">
+  <div class="legend"><span><i class="sw" style="--c:var(--up)"></i>Up cycle (2022 to mid-2024)</span><span><i class="sw" style="--c:var(--down)"></i>Down cycle (since mid-2024)</span></div>
+  <div class="grid2">
+    <div class="card"><h3>Model, total deposits</h3><div class="chart" id="modelChart"></div></div>
+    <div class="card"><h3>Disclosed by the banks</h3><div class="chart" id="discChart"></div></div>
+  </div>
+  <div class="card findings">
+    <h3>Findings</h3>
+    <ul id="findings"></ul>
+  </div>
+  <div class="card">
+    <div class="tablewrap"><table id="betaTable">
+      <thead><tr><th>Bank</th><th class="num">Model up</th><th class="num">Model down</th><th class="num">Actual up</th><th class="num">Actual down</th><th class="num">Disclosed up</th><th class="num">Disclosed down</th><th>Disclosed basis</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+    <p class="small">Model: champion error-correction models replayed from 2021Q4 on actual fed funds. Actual: FDIC Call Report deposit cost, total deposits, adjusted for mergers. Both are the change in deposit cost ÷ the change in fed funds, 2021Q4–2024Q2 (up) and since 2024Q2 (down). Disclosed: earnings calls (First Horizon Q3 2023, Q2 2026; Huntington Q2 2024, Q1 2025; KeyCorp slides, Q2 2025; M&amp;T Q4 2023, Q2 2026).</p>
+  </div>
+</section>
+</div>
+
+<script>
+/* ---------- Data ---------- */
+// Filled in by web/build_explorer.py in the Deposit-Beta repo. Edit the template, not the built page.
+const MODEL = /*__MODEL_DATA__*/null;
+const FF0 = MODEL.fedFunds;  // fed funds at the start (%)
+const DEP = 50;              // deposits ($bn)
+const BANKS = MODEL.banks;   // presets: long-run beta, repricing speed, deposit cost at the start and where it settles
+const OUTLOOK_DEFAULTS = { flat: 0, down: 75, up: 100 };
+// Betas disclosed by the banks (earnings calls and slides; entered by hand, sources under the table).
+const DISCLOSED = {
+  fhn:  { dUp: 0.63, dDn: 0.66, basis: "Interest-bearing" },
+  hban: { dUp: 0.45, dDn: 0.37, basis: "Total; down as of 1Q25" },
+  key:  { dUp: 0.53, dDn: 0.55, basis: "Interest-bearing (KeyCorp)" },
+  mtb:  { dUp: 0.45, dDn: 0.56, basis: "Up ex-brokered; down interest-bearing" },
+};
+const BETAS = BANKS.map(b => ({ bank: b.name, ...b, ...DISCLOSED[b.id] }));
+
+const $ = s => document.querySelector(s);
+const pct = v => Math.round(v * 100) + "%";
+const money = v => (v < 0 ? "−$" : v > 0 ? "+$" : "$") + Math.abs(Math.round(v)).toLocaleString("en-US");
+
+/* ---------- Model ---------- */
+// Fed funds path for quarters 0..n under the outlook.
+function ffPath(p, n) {
+  const sign = p.outlook === "up" ? 1 : p.outlook === "down" ? -1 : 0;
+  const out = [];
+  for (let q = 0; q <= n; q++) out.push(Math.max(FF0 + sign * p.size / 100 * Math.min(q / p.pace, 1), 0));
+  return out;
+}
+// Deposit cost path: each quarter it closes a share (speed) of the gap to its target.
+// Target = where cost settles at today's rates + the right beta × fed funds change.
+function costPath(p, ff) {
+  const out = [p.cost];
+  let c = p.cost;
+  for (let q = 1; q < ff.length; q++) {
+    const chg = ff[q] - ff[0];
+    const beta = chg >= 0 ? p.betaUp : p.betaDn;
+    const target = Math.max(p.rest + beta * chg, 0);
+    c += p.speed * (target - c);
+    out.push(c);
+  }
+  return out;
+}
+// 12-month NII change vs today's run rate ($mm): asset yields follow fed funds, deposits follow the cost path.
+function nii12(p) {
+  const ff = ffPath(p, 4), c = costPath(p, ff);
+  let d = 0;
+  for (let q = 1; q <= 4; q++) d += DEP * 1000 * ((ff[q] - ff[0]) - (c[q] - c[0])) / 100 / 4;
+  return d;
+}
+// Value of the deposits ($bn): 30 years of interest plus runoff, discounted at the market rate.
+function depositValue(p, shock) {
+  const ff = new Array(121).fill(Math.max(FF0 + shock, 0)); ff[0] = FF0;
+  const c = costPath(p, ff);
+  const disc = ff[1] / 100 / 12, decay = 1 / (12 * p.life);
+  let bal = DEP, pv = 0, df = 1;
+  for (let m = 1; m <= 360; m++) {
+    const next = DEP * Math.exp(-decay * m);
+    df /= (1 + disc);
+    pv += (c[Math.ceil(m / 3)] / 100 / 12 * bal + (bal - next)) * df;
+    bal = next;
+  }
+  return pv + bal * df;
+}
+// EVE change vs the flat outlook ($mm), treating the full move as an instant shock.
+function eve(p) {
+  const sign = p.outlook === "up" ? 1 : p.outlook === "down" ? -1 : 0;
+  if (sign === 0) return 0;
+  return -(depositValue(p, sign * p.size / 100) - depositValue(p, 0)) * 1000;
+}
+
+/* ---------- Charts ---------- */
+function lineChart(el, values, color, fmt, lo, hi, step) {
+  const W = 420, H = 190, L = 42, R = 54, T = 10, B = 26;
+  const xs = i => L + (W - L - R) * i / (values.length - 1);
+  const ys = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  for (let v = lo; v <= hi + 1e-9; v += step) s += `<line x1="${L}" x2="${W - R}" y1="${ys(v)}" y2="${ys(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${ys(v) + 4}" text-anchor="end">${fmt(v)}</text>`;
+  values.forEach((_, i) => { s += `<text x="${xs(i)}" y="${H - 8}" text-anchor="middle">Q${i}</text>`; });
+  s += `<path d="${values.map((v, i) => (i ? "L" : "M") + xs(i) + "," + ys(v)).join("")}" fill="none" stroke="var(${color})" stroke-width="2" stroke-linejoin="round"/>`;
+  values.forEach((v, i) => { s += `<circle cx="${xs(i)}" cy="${ys(v)}" r="${i === values.length - 1 ? 4 : 0}" fill="var(${color})" stroke="var(--surface)" stroke-width="2"/><circle cx="${xs(i)}" cy="${ys(v)}" r="9" fill="transparent"><title>Q${i}: ${v.toFixed(2)}%</title></circle>`; });
+  s += `<text class="val" x="${W - R + 8}" y="${ys(values.at(-1)) + 4}">${values.at(-1).toFixed(2)}%</text>`;
+  el.innerHTML = s + "</svg>";
+}
+// Axis range that fits the values with a little room, on 0.25% steps
+function range(vals, minSpan) {
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < minSpan) { const m = (hi + lo) / 2; lo = m - minSpan / 2; hi = m + minSpan / 2; }
+  return [Math.max(0, Math.floor(lo * 4) / 4), Math.ceil(hi * 4) / 4];
+}
+// Tornado: for each parameter, bars from the current answer to the answer with the parameter lower / higher.
+function tornado(el, base, rows) {
+  const W = 420, rh = 40, L = 134, R = 20, T = 18, H = T + rows.length * rh;
+  const vals = rows.flatMap(r => [r.lo, r.hi, base]);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < 1) { lo -= 1; hi += 1; }
+  const pad = (hi - lo) * 0.25; lo -= pad; hi += pad;
+  const xs = v => L + (W - L - R) * (v - lo) / (hi - lo);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img"><line x1="${xs(base)}" x2="${xs(base)}" y1="${T - 6}" y2="${H}" stroke="var(--muted)"/>`;
+  s += `<text x="${xs(base)}" y="${T - 8}" text-anchor="middle">now ${money(base)}</text>`;
+  rows.forEach((r, i) => {
+    const y = T + i * rh + 10;
+    [[r.lo, "--down", "lower"], [r.hi, "--up", "higher"]].forEach(([v, c, nm], k) => {
+      const x1 = Math.min(xs(base), xs(v)), w = Math.max(Math.abs(xs(v) - xs(base)), 1.5);
+      s += `<rect x="${x1}" y="${y + k * 11}" width="${w}" height="9" rx="2" fill="var(${c})"><title>${r.name} ${nm}: ${money(v)}</title></rect>`;
+      const right = v >= base;
+      s += `<text class="val" x="${right ? x1 + w + 4 : x1 - 4}" y="${y + k * 11 + 8}" text-anchor="${right ? "start" : "end"}" style="font-size:11px">${money(v)}</text>`;
+    });
+    s += `<text class="lbl" x="${L - 10}" y="${y + 14}" text-anchor="end">${r.name}</text>`;
+  });
+  el.innerHTML = s + "</svg>";
+}
+function groupedBars(el, rows, upKey, dnKey) {
+  const W = 460, H = 250, L = 34, R = 8, T = 18, B = 34, max = 0.8;
+  const gw = (W - L - R) / rows.length, bw = 30;
+  const ys = v => T + (H - T - B) * (1 - v / max);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  [0, 0.2, 0.4, 0.6, 0.8].forEach(v => { s += `<line x1="${L}" x2="${W - R}" y1="${ys(v)}" y2="${ys(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${ys(v) + 4}" text-anchor="end">${v * 100}%</text>`; });
+  rows.forEach((r, i) => {
+    const cx = L + gw * i + gw / 2;
+    [[r[upKey], "--up", cx - bw - 1, "Up"], [r[dnKey], "--down", cx + 1, "Down"]].forEach(([v, c, x, nm]) => {
+      const y = ys(v);
+      s += `<path d="M${x},${ys(0)}V${y + 4}a4,4 0 0 1 4,-4h${bw - 8}a4,4 0 0 1 4,4V${ys(0)}z" fill="var(${c})"><title>${r.bank} ${nm}: ${pct(v)}</title></path>`;
+      s += `<text class="val" x="${x + bw / 2}" y="${y - 5}" text-anchor="middle">${pct(v)}</text>`;
+    });
+    s += `<text class="lbl" x="${cx}" y="${H - 12}" text-anchor="middle">${r.bank}</text>`;
+  });
+  el.innerHTML = s + "</svg>";
+}
+
+/* ---------- Controls ---------- */
+const state = { outlook: "down", bank: "hban" };
+const SLIDERS = {
+  size: v => v + " bp", pace: v => v + (v == 1 ? " quarter" : " quarters"),
+  betaUp: v => (+v).toFixed(2), betaDn: v => (+v).toFixed(2), speed: v => (+v).toFixed(2),
+  cost: v => (+v).toFixed(2) + "%", rest: v => (+v).toFixed(2) + "%", life: v => (+v).toFixed(1) + " yrs",
+};
+function params() {
+  const g = id => +$("#" + id).value;
+  return { outlook: state.outlook, size: g("size"), pace: g("pace"), betaUp: g("betaUp"), betaDn: g("betaDn"),
+           speed: g("speed"), cost: g("cost"), rest: g("rest"), life: g("life") };
+}
+function pressed(groupId, value) { document.querySelectorAll(groupId + " button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === value)); }
+
+$("#bankBtns").innerHTML = BANKS.map(b => `<button data-v="${b.id}">${b.name}</button>`).join("");
+// KeyBank's model reprices faster on the way down than up, so the preset speed depends on the outlook.
+function applySpeed() {
+  const b = BANKS.find(x => x.id === state.bank);
+  if (b) $("#speed").value = state.outlook === "up" ? b.speedUp : b.speedDown;
+}
+function applyBank(id) {
+  const b = BANKS.find(x => x.id === id);
+  state.bank = id;
+  $("#betaUp").value = b.beta; $("#betaDn").value = b.beta;
+  $("#cost").value = b.cost; $("#rest").value = b.rest;
+  applySpeed();
+  pressed("#bankBtns", id); update();
+}
+document.querySelectorAll("#bankBtns button").forEach(b => b.addEventListener("click", () => applyBank(b.dataset.v)));
+document.querySelectorAll("#outlookBtns button").forEach(b => b.addEventListener("click", () => {
+  state.outlook = b.dataset.v;
+  if (state.outlook !== "flat") $("#size").value = OUTLOOK_DEFAULTS[state.outlook];
+  applySpeed(); pressed("#outlookBtns", state.outlook); update();
+}));
+Object.keys(SLIDERS).forEach(id => $("#" + id).addEventListener("input", () => {
+  if (["betaUp", "betaDn", "speed", "cost", "rest"].includes(id)) { state.bank = null; pressed("#bankBtns", ""); }  // moved off the preset
+  update();
+}));
+
+/* ---------- Redraw everything ---------- */
+function update() {
+  const p = params();
+  Object.entries(SLIDERS).forEach(([id, f]) => { $("#" + id + "Out").textContent = f($("#" + id).value); });
+  const flat = p.outlook === "flat";
+  $("#sizeWrap").style.opacity = flat ? 0.4 : 1; $("#paceWrap").style.opacity = flat ? 0.4 : 1;
+  $("#size").disabled = flat; $("#pace").disabled = flat;
+
+  const ff = ffPath(p, 8), c = costPath(p, ff);
+  const n = nii12(p), e = eve(p);
+  const dc = (c[4] - c[0]) * 100;
+  $("#tiles").innerHTML = `
+    <div class="tile"><span class="l">Deposit cost in 4 quarters</span><span class="v">${c[4].toFixed(2)}%</span><span class="d">${dc >= 0 ? "+" : "−"}${Math.abs(Math.round(dc))} bp from the start</span></div>
+    <div class="tile"><span class="l">12-month NII change</span><span class="v">${money(n)}mm</span><span class="d">vs the starting run rate</span></div>
+    <div class="tile"><span class="l">EVE change</span><span class="v">${money(e)}mm</span><span class="d">${flat ? "no rate shock in a flat outlook" : "vs flat outlook, instant shock"}</span></div>`;
+  const [flo, fhi] = range(ff, 1);
+  lineChart($("#ffChart"), ff, "--neutral", v => v.toFixed(2) + "%", flo, fhi, (fhi - flo) / 4);
+  const [clo, chi] = range(c, 0.5);
+  lineChart($("#costChart"), c, "--up", v => v.toFixed(2) + "%", clo, chi, (chi - clo) / 4);
+
+  // Sensitivity: nudge one parameter at a time
+  const betaKey = p.outlook === "up" ? "betaUp" : "betaDn";
+  const nudge = (k, d) => ({ ...p, [k]: Math.max(p[k] + d, k === "life" ? 0.5 : 0.01) });
+  const betaName = p.outlook === "up" ? "Up beta ±0.10" : "Down beta ±0.10";
+  const niiRows = [
+    { name: betaName, lo: nii12(nudge(betaKey, -0.1)), hi: nii12(nudge(betaKey, 0.1)) },
+    { name: "Speed ±0.10", lo: nii12(nudge("speed", -0.1)), hi: nii12(nudge("speed", 0.1)) },
+    { name: "Settling cost ±10 bp", lo: nii12(nudge("rest", -0.1)), hi: nii12(nudge("rest", 0.1)) },
+  ];
+  const eveRows = [
+    { name: betaName, lo: eve(nudge(betaKey, -0.1)), hi: eve(nudge(betaKey, 0.1)) },
+    { name: "Life ±1 yr", lo: eve(nudge("life", -1)), hi: eve(nudge("life", 1)) },
+    { name: "Speed ±0.10", lo: eve(nudge("speed", -0.1)), hi: eve(nudge("speed", 0.1)) },
+  ];
+  tornado($("#niiTornado"), n, niiRows);
+  tornado($("#eveTornado"), e, eveRows);
+  const widest = rows => rows.reduce((a, b) => Math.abs(b.hi - b.lo) > Math.abs(a.hi - a.lo) ? b : a).name.toLowerCase();
+  $("#tornadoNote").textContent = flat
+    ? "Flat outlook: beta has no effect because fed funds do not move. NII still changes as deposit cost drifts to where it settles."
+    : `Each bar shows the answer if one parameter is nudged and the rest stay put. The widest bar for NII is ${widest(niiRows)}; for EVE it is ${widest(eveRows)}.`;
+}
+
+/* ---------- Betas tab ---------- */
+groupedBars($("#modelChart"), BETAS, "mUp", "mDn");
+groupedBars($("#discChart"), BETAS, "dUp", "dDn");
+$("#betaTable tbody").innerHTML = BETAS.map(b => `<tr><td>${b.bank}</td><td class="num">${pct(b.mUp)}</td><td class="num">${pct(b.mDn)}</td><td class="num">${pct(b.aUp)}</td><td class="num">${pct(b.aDn)}</td><td class="num">${pct(b.dUp)}</td><td class="num">${pct(b.dDn)}</td><td>${b.basis}</td></tr>`).join("");
+
+// Findings are worded from the data, so they stay true when the models are refreshed.
+function findings() {
+  const by = (f) => [...BETAS].sort((a, b) => f(b) - f(a));
+  const pts = v => Math.round(Math.abs(v) * 100);
+  const span = (vals, f) => { const lo = f(Math.min(...vals)), hi = f(Math.max(...vals)); return lo === hi ? `${lo}` : `${lo}–${hi}`; };
+  const up = by(b => b.mUp), drop = BETAS.map(b => b.mUp - b.mDn), miss = by(b => Math.abs(b.mDn - b.aDn));
+  const close = miss.at(-1), far = miss[0], side = far.mDn < far.aDn ? "less" : "more";
+  const out = [`Model up-cycle betas run from ${pct(up.at(-1).mUp)} (${up.at(-1).bank}) to ${pct(up[0].mUp)} (${up[0].bank}).`];
+  if (Math.min(...drop) > 0) out.push(`Model down-cycle betas are ${span(drop, pts)} points lower. Deposit rates were still catching up with earlier hikes when cuts began.`);
+  out.push(`Against actual deposit costs in the down cycle, the model is closest for ${close.bank} (${pct(close.mDn)} against ${pct(close.aDn)}) and furthest off for ${far.bank}, where it passes through ${side} than the bank did (${pct(far.mDn)} against ${pct(far.aDn)}).`);
+  out.push("Disclosed betas use other bases, mostly interest-bearing deposits only, so they are not directly comparable with the model's total-deposit betas.");
+  return out.map(t => `<li>${t}</li>`).join("");
+}
+$("#findings").innerHTML = findings();
+$("#asOf").textContent = MODEL.asOf;
+$("#ffNote").textContent = `${MODEL.asOf}, when fed funds averaged ${FF0.toFixed(2)}%`;
+
+/* ---------- Tabs ---------- */
+const TABS = ["tool", "betas"];
+function show(id) {
+  if (!TABS.includes(id)) id = "tool";
+  TABS.forEach(t => { $("#" + t).classList.toggle("on", t === id); $("#tab-" + t).setAttribute("aria-selected", t === id); });
+}
+document.querySelectorAll(".tabbar button").forEach(b => b.addEventListener("click", () => { location.hash = b.dataset.tab; show(b.dataset.tab); }));
+window.addEventListener("hashchange", () => show(location.hash.slice(1)));
+
+pressed("#outlookBtns", state.outlook);
+$("#size").value = OUTLOOK_DEFAULTS.down;
+applyBank("hban");
+show(location.hash.slice(1));
+</script>
+</body>
+</html>
